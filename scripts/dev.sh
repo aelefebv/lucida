@@ -91,12 +91,20 @@ say "Installing web deps"
 ( cd lucida-web && pnpm install )
 
 # --- 4. server --------------------------------------------------------------
+# Take the binary path from cargo instead of assuming target/debug/. A
+# CARGO_TARGET_DIR (which the per-worktree build isolation in CLAUDE.md needs),
+# a build.target-dir config, or a CARGO_BUILD_TARGET triple each move it, and a
+# guessed path fails far from its cause: the backend never starts and Vite just
+# reports ECONNREFUSED on every proxied route.
 say "Building lucida-server"
-cargo build -p lucida-server
+server_bin="$(
+  cargo build -p lucida-server --bin lucida-server --message-format=json-render-diagnostics \
+    | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | tail -n 1
+)"
+[ -x "${server_bin:-}" ] || die "cargo reported no runnable lucida-server binary"
 
 # --- 5. run both, reap both -------------------------------------------------
 set -m   # each background job gets its own process group → clean group-kill
-server_bin="target/debug/lucida-server"
 pids=()
 
 cleanup() {
